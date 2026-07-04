@@ -15,9 +15,12 @@ of scope here -- only conversations.json is ingested.
 from __future__ import annotations
 
 import json
+import sqlite3
 import zipfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import bookmark, db
 from .model import ParsedEntry, ParsedSession
 
 SOURCE_NAME = "claude-ai-web"
@@ -130,3 +133,108 @@ def _block_text(block: dict) -> str | None:
             )
         return None
     return None
+
+
+@dataclass
+class ConversationImportResult:
+    conversation_uuid: str
+    is_new_session: bool
+    new_entry_count: int
+    session_id: int | None = None
+
+
+@dataclass
+class ImportSummary:
+    results: list[ConversationImportResult] = field(default_factory=list)
+
+    @property
+    def new_session_count(self) -> int:
+        return sum(1 for r in self.results if r.is_new_session and r.new_entry_count)
+
+    @property
+    def total_new_entries(self) -> int:
+        return sum(r.new_entry_count for r in self.results)
+
+
+def apply_conversation(
+    conn: sqlite3.Connection,
+    source_id: int | None,
+    conversation: dict,
+    *,
+    dry_run: bool,
+) -> ConversationImportResult:
+    """Ingest only the not-yet-seen trailing chat_messages of one conversation.
+
+    A later export of the same conversation may include messages appended
+    since a previous import, so "already ingested" is "the first N messages",
+    tracked via the session's marker (message_count).
+    """
+    external_id = conversation.get("uuid")
+    messages = conversation.get("chat_messages") or []
+    session_row = (
+        bookmark.get_session_row(conn, source_id, external_id) if source_id is not None else None
+    )
+    is_new_session = session_row is None
+    session_id = None
+    marker_count = 0
+    if session_row is not None:
+        session_id = session_row["id"]
+        marker_count = bookmark.get_marker(conn, session_id).get("message_count", 0)
+
+    new_messages = bookmark.new_items(messages, marker_count)
+    if not new_messages and not is_new_session:
+        return ConversationImportResult(external_id, is_new_session, 0, session_id)
+
+    parsed_session, new_entries = parse_conversation(conversation, start_index=marker_count)
+
+    if dry_run:
+        return ConversationImportResult(external_id, is_new_session, len(new_entries), session_id)
+
+    if session_id is None:
+        # Recorded even for a conversation with zero chat_messages, so an
+        # empty-but-real conversation is still discoverable and so a later
+        # export that adds messages to it is treated as an update, not new.
+        cursor = conn.execute(
+            "INSERT INTO sessions (source_id, external_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (
+                source_id,
+                external_id,
+                parsed_session.title,
+                parsed_session.created_at,
+                parsed_session.updated_at,
+            ),
+        )
+        session_id = cursor.lastrowid
+    else:
+        conn.execute(
+            "UPDATE sessions SET title = COALESCE(?, title), updated_at = COALESCE(?, updated_at) WHERE id = ?",
+            (parsed_session.title, parsed_session.updated_at, session_id),
+        )
+
+    if new_entries:
+        db.insert_entries(conn, session_id, new_entries)
+
+    digest = bookmark.compute_digest(db.session_texts_ordered(conn, session_id))
+    bookmark.update_marker(conn, session_id, {"message_count": len(messages)}, digest)
+    conn.commit()
+
+    return ConversationImportResult(external_id, is_new_session, len(new_entries), session_id)
+
+
+def import_zip(
+    conn: sqlite3.Connection, source_id: int | None, zip_path: Path, *, dry_run: bool
+) -> list[ConversationImportResult]:
+    conversations = read_conversations(zip_path)
+    return [apply_conversation(conn, source_id, c, dry_run=dry_run) for c in conversations]
+
+
+def import_all(
+    conn: sqlite3.Connection, zip_paths: list[Path], *, dry_run: bool = False
+) -> ImportSummary:
+    source_id = (
+        db.get_source_id(conn, SOURCE_NAME) if dry_run else db.get_or_create_source(conn, SOURCE_NAME)
+    )
+    results: list[ConversationImportResult] = []
+    for zip_path in zip_paths:
+        results.extend(import_zip(conn, source_id, zip_path, dry_run=dry_run))
+    return ImportSummary(results=results)

@@ -239,7 +239,7 @@ def apply_session(
         marker_count = bookmark.get_marker(conn, session_id).get("line", 0)
 
     new_lines = bookmark.new_items(lines, marker_count)
-    if not new_lines:
+    if not new_lines and not is_new_session:
         return SessionScanResult(
             discovered.session_uuid, discovered.project_slug, is_new_session, 0, session_id
         )
@@ -275,33 +275,10 @@ def apply_session(
             (parsed_session.title, parsed_session.updated_at, session_id),
         )
 
-    for entry in new_entries:
-        conn.execute(
-            """
-            INSERT INTO entries
-                (session_id, source_seq, external_uuid, parent_uuid, seq, role, kind, timestamp, text, metadata, raw_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                session_id,
-                entry.source_seq,
-                entry.external_uuid,
-                entry.parent_uuid,
-                entry.seq,
-                entry.role,
-                entry.kind,
-                entry.timestamp,
-                entry.text,
-                json.dumps(entry.metadata),
-                entry.raw_json,
-            ),
-        )
+    if new_entries:
+        db.insert_entries(conn, session_id, new_entries)
 
-    all_texts = [
-        row[0]
-        for row in conn.execute("SELECT text FROM entries WHERE session_id = ? ORDER BY id", (session_id,))
-    ]
-    digest = bookmark.compute_digest(all_texts)
+    digest = bookmark.compute_digest(db.session_texts_ordered(conn, session_id))
     bookmark.update_marker(conn, session_id, {"line": len(lines)}, digest)
     conn.commit()
 
