@@ -20,7 +20,16 @@ if TYPE_CHECKING:
 
 SCHEMA_VERSION = 1
 
-_CORE_SCHEMA = """
+# The vocabulary of entries.kind values -- each one is an "element of a
+# session" individually indexed for both FTS (entries_fts) and entry-level
+# vector embeddings (embedding_records). Used to build the CHECK constraint
+# below and exposed for 'caca search --dump-fields'/-F so they can't drift
+# apart from the actual constraint.
+ENTRY_KINDS = ("prompt", "thinking", "response", "tool_use", "tool_result", "attachment", "other")
+
+_ENTRY_KIND_LIST = ", ".join(f"'{kind}'" for kind in ENTRY_KINDS)
+
+_CORE_SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS sources (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE
@@ -49,9 +58,7 @@ CREATE TABLE IF NOT EXISTS entries (
     parent_uuid TEXT,
     seq INTEGER NOT NULL,
     role TEXT,
-    kind TEXT NOT NULL CHECK (
-        kind IN ('prompt', 'thinking', 'response', 'tool_use', 'tool_result', 'attachment', 'other')
-    ),
+    kind TEXT NOT NULL CHECK (kind IN ({_ENTRY_KIND_LIST})),
     timestamp TEXT,
     text TEXT,
     metadata TEXT,

@@ -20,10 +20,16 @@ def build_fts_query(terms: tuple[str, ...] | list[str]) -> str:
 
 
 def search_entries(
-    conn: sqlite3.Connection, terms: tuple[str, ...] | list[str], limit: int = 10
+    conn: sqlite3.Connection,
+    terms: tuple[str, ...] | list[str],
+    limit: int = 10,
+    kinds: tuple[str, ...] | None = None,
 ) -> list[dict]:
-    """Keyword-search entries, best bm25 match first, with session context attached."""
+    """Keyword-search entries, best bm25 match first, with session context attached.
+
+    `kinds`, if given, restricts matches to entries of those entries.kind values.
+    """
     if not terms:
         return []
-    rows = fts.search(conn, build_fts_query(terms), limit=limit)
+    rows = fts.search(conn, build_fts_query(terms), limit=limit, kinds=kinds)
     return [with_session_context(conn, row, row["rank"]) for row in rows]

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import caca.embeddings as embeddings_pkg
 from caca import db
-from caca.search.cli_support import run_search
+from caca.search.cli_support import dump_fields, run_search
 from tests.helpers import FakeEmbeddingProvider
 
 
@@ -95,3 +95,38 @@ def test_run_search_count_limits_results(tmp_path: Path, monkeypatch):
         output_format="summary", output_sink="-", count=1,
     )
     assert len(results) == 1
+
+
+def test_dump_fields_prints_and_returns_entry_kinds(capsys):
+    from caca import db as db_module
+
+    fields = dump_fields()
+    assert fields == list(db_module.ENTRY_KINDS)
+    out = capsys.readouterr().out
+    for kind in db_module.ENTRY_KINDS:
+        assert kind in out
+
+
+def test_run_search_fields_restricts_to_given_kind(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(embeddings_pkg, "get_default_provider", lambda: None)
+    db_path = tmp_path / "caca.db"
+    conn = db.connect(db_path)
+    source_id = db.get_or_create_source(conn, "claude-code")
+    conn.execute("INSERT INTO sessions (source_id, external_id) VALUES (?, 'sess-1')", (source_id,))
+    (session_id,) = conn.execute("SELECT id FROM sessions").fetchone()
+    conn.execute(
+        "INSERT INTO entries (session_id, source_seq, seq, kind, text) VALUES (?, 0, 0, 'prompt', 'sqlite-vec question')",
+        (session_id,),
+    )
+    conn.execute(
+        "INSERT INTO entries (session_id, source_seq, seq, kind, text) VALUES (?, 1, 0, 'response', 'sqlite-vec answer')",
+        (session_id,),
+    )
+    conn.commit()
+
+    results = run_search(
+        db_path, terms=["sqlite-vec"], keyword=True, semantic=False,
+        output_format="summary", output_sink="-", count=5, fields=("response",),
+    )
+    assert len(results) == 1
+    assert results[0]["kind"] == "response"

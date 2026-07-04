@@ -61,3 +61,16 @@ def test_search_entries_finds_nearest_by_vector_and_attaches_session_context(tmp
     assert results[0]["rank"] < 1e-6  # FakeEmbeddingProvider is deterministic -> exact-text query is a perfect match
     assert results[0]["session_title"] == "My Session"
     assert results[0]["source"] == "claude-code"
+
+
+def test_search_entries_kinds_filter_restricts_to_given_kinds(tmp_path: Path, monkeypatch):
+    provider = FakeEmbeddingProvider(dimension=8)
+    monkeypatch.setattr(embeddings_pkg, "get_default_provider", lambda: provider)
+    conn = db.connect(tmp_path / "caca.db")
+    session_id = _seed(conn)
+    refresh.refresh_entry_embeddings(conn, session_id, provider)
+
+    results = search_entries(conn, ["sqlite-vec"], limit=5, kinds=("response",))
+
+    assert len(results) == 1
+    assert results[0]["kind"] == "response"

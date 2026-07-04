@@ -24,6 +24,7 @@ def search_entries(
     *,
     candidate_pool_size: int = DEFAULT_CANDIDATE_POOL_SIZE,
     rrf_k: int = DEFAULT_RRF_K,
+    kinds: tuple[str, ...] | None = None,
 ) -> list[dict]:
     """Fuse keyword and semantic entry rankings via Reciprocal Rank Fusion.
 
@@ -32,14 +33,15 @@ def search_entries(
     contributions. `candidate_pool_size` (>= limit) controls how many
     candidates are pulled from each underlying ranking before fusion. If
     semantic search returns nothing (e.g. no embedding provider configured),
-    this degrades gracefully to a pure keyword ranking.
+    this degrades gracefully to a pure keyword ranking. `kinds`, if given,
+    restricts matches to entries of those entries.kind values.
     """
     if not terms:
         return []
     pool_size = max(candidate_pool_size, limit)
     ranked_lists = [
-        keyword.search_entries(conn, terms, limit=pool_size),
-        semantic.search_entries(conn, terms, limit=pool_size),
+        keyword.search_entries(conn, terms, limit=pool_size, kinds=kinds),
+        semantic.search_entries(conn, terms, limit=pool_size, kinds=kinds),
     ]
 
     scores: dict[int, float] = {}

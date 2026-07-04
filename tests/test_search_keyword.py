@@ -62,3 +62,13 @@ def test_search_entries_empty_terms_returns_empty(tmp_path: Path):
     conn = db.connect(tmp_path / "caca.db")
     _seed(conn)
     assert search_entries(conn, []) == []
+
+
+def test_search_entries_kinds_filter_restricts_to_given_kinds(tmp_path: Path):
+    conn = db.connect(tmp_path / "caca.db")
+    _seed(conn)
+
+    results = search_entries(conn, ["sqlite-vec"], kinds=("response",))
+
+    assert len(results) == 1
+    assert results[0]["kind"] == "response"

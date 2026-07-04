@@ -71,3 +71,19 @@ def test_hybrid_respects_limit(tmp_path: Path, monkeypatch):
 
     results = hybrid.search_entries(conn, ["sqlite-vec"], limit=1)
     assert len(results) == 1
+
+
+def test_hybrid_kinds_filter_restricts_to_given_kinds(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(embeddings_pkg, "get_default_provider", lambda: None)
+    conn = db.connect(tmp_path / "caca.db")
+    session_id, _ = _seed(conn)
+    conn.execute(
+        "INSERT INTO entries (session_id, source_seq, seq, kind, text) VALUES (?, 3, 0, 'response', 'sqlite-vec response')",
+        (session_id,),
+    )
+    conn.commit()
+
+    results = hybrid.search_entries(conn, ["sqlite-vec"], kinds=("response",))
+
+    assert all(r["kind"] == "response" for r in results)
+    assert len(results) == 1

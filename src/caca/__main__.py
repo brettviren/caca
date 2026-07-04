@@ -12,6 +12,7 @@ from pathlib import Path
 import click
 
 from . import state as state_mod
+from .db import ENTRY_KINDS
 
 CONTEXT_SETTINGS = {"help_option_names": ["-h", "--help"]}
 
@@ -72,9 +73,22 @@ def import_(cctx: CacaContext, zip_files: tuple[Path, ...], dry_run: bool) -> No
 
 
 @main.command(context_settings=CONTEXT_SETTINGS, no_args_is_help=True)
-@click.argument("terms", nargs=-1, required=True)
+@click.argument("terms", nargs=-1, required=False)
 @click.option("-k", "--keyword", is_flag=True, help="Keyword (full-text) search only.")
 @click.option("-s", "--semantic", is_flag=True, help="Semantic (vector similarity) search only.")
+@click.option(
+    "-F",
+    "--field",
+    "fields",
+    multiple=True,
+    type=click.Choice(ENTRY_KINDS),
+    help="Limit matches to this entry kind (repeatable). See --dump-fields for the list.",
+)
+@click.option(
+    "--dump-fields",
+    is_flag=True,
+    help="Print the entry kinds indexed for FTS/semantic search (usable with -F) and exit.",
+)
 @click.option(
     "-f",
     "--format",
@@ -91,24 +105,34 @@ def import_(cctx: CacaContext, zip_files: tuple[Path, ...], dry_run: bool) -> No
     help="Output sink: '-' for stdout (default) or a file path.",
 )
 @click.option("-c", "--count", default=1, show_default=True, help="Number of results to emit.")
-@click.pass_obj
+@click.pass_context
 def search(
-    cctx: CacaContext,
+    ctx: click.Context,
     terms: tuple[str, ...],
     keyword: bool,
     semantic: bool,
+    fields: tuple[str, ...],
+    dump_fields: bool,
     output_format: str,
     output_sink: str,
     count: int,
 ) -> None:
     """Search session history by keyword and/or semantic similarity."""
+    from .search.cli_support import dump_fields as dump_fields_fn
     from .search.cli_support import run_search
 
+    if dump_fields:
+        dump_fields_fn()
+        return
+    if not terms:
+        raise click.UsageError("Missing argument 'TERMS...'", ctx=ctx)
+
     run_search(
-        cctx.db_path,
+        ctx.obj.db_path,
         terms=terms,
         keyword=keyword,
         semantic=semantic,
+        fields=fields,
         output_format=output_format,
         output_sink=output_sink,
         count=count,
