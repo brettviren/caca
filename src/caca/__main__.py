@@ -115,5 +115,14 @@ def search(
     )
 
 
+@main.command(context_settings=CONTEXT_SETTINGS)
+@click.pass_obj
+def status(cctx: CacaContext) -> None:
+    """Show summary counts of what caca.db holds."""
+    from .status import run_status
+
+    run_status(cctx.db_path)
+
+
 if __name__ == "__main__":
     main()
