@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "caca",
+  "project_id": "0a785c03-eeb2-407f-97b5-cfe22929ed21"
+}
