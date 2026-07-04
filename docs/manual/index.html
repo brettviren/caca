@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>caca — coding agent context assistant manual</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f7f5;
+    --bg-elevated: #ffffff;
+    --fg: #1b1d1f;
+    --fg-muted: #5a5f66;
+    --border: #e0e1de;
+    --accent: #7a4fd6;
+    --accent-fg: #ffffff;
+    --accent-soft: #efe8fb;
+    --code-bg: #eef0ee;
+    --code-fg: #2b2d2f;
+    --link: #6136c2;
+    --shadow: 0 1px 2px rgba(20, 20, 20, 0.06), 0 4px 16px rgba(20, 20, 20, 0.04);
+    --kind-prompt: #2f7d5b;
+    --kind-response: #2864c9;
+    --kind-thinking: #9b6b1f;
+    --kind-tool: #a1373f;
+    --kind-other: #6a6f76;
+    --radius: 10px;
+    --sidebar-w: 264px;
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #16171a;
+    --bg-elevated: #1e2024;
+    --fg: #e9eaec;
+    --fg-muted: #a2a7b0;
+    --border: #2c2f34;
+    --accent: #b48bff;
+    --accent-fg: #16171a;
+    --accent-soft: #2a2340;
+    --code-bg: #111214;
+    --code-fg: #dfe2e6;
+    --link: #c1a3ff;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+    --kind-prompt: #5fd6a1;
+    --kind-response: #7db1ff;
+    --kind-thinking: #e3b563;
+    --kind-tool: #ff8f8f;
+    --kind-other: #9aa0a8;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #16171a;
+      --bg-elevated: #1e2024;
+      --fg: #e9eaec;
+      --fg-muted: #a2a7b0;
+      --border: #2c2f34;
+      --accent: #b48bff;
+      --accent-fg: #16171a;
+      --accent-soft: #2a2340;
+      --code-bg: #111214;
+      --code-fg: #dfe2e6;
+      --link: #c1a3ff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+      --kind-prompt: #5fd6a1;
+      --kind-response: #7db1ff;
+      --kind-thinking: #e3b563;
+      --kind-tool: #ff8f8f;
+      --kind-other: #9aa0a8;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.6;
+    font-size: 16px;
+  }
+
+  a { color: var(--link); }
+  a:hover { text-decoration: none; }
+
+  code, pre, kbd {
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  code {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    padding: 0.15em 0.4em;
+    border-radius: 5px;
+    font-size: 0.88em;
+  }
+
+  pre {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    position: relative;
+    font-size: 0.86em;
+    line-height: 1.55;
+  }
+  pre code {
+    background: none;
+    padding: 0;
+    border-radius: 0;
+    font-size: 1em;
+  }
+
+  .copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font: inherit;
+    font-size: 0.72rem;
+    padding: 3px 9px;
+    background: var(--bg-elevated);
+    color: var(--fg-muted);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  pre:hover .copy-btn, .copy-btn:focus { opacity: 1; }
+  .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .copy-btn.copied { color: var(--accent); border-color: var(--accent); opacity: 1; }
+
+  /* ---------- layout ---------- */
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar .brand {
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    font-size: 1.05rem;
+  }
+  .topbar .brand .dot { color: var(--accent); }
+  .topbar .spacer { flex: 1; }
+  .nav-toggle {
+    display: none;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--fg);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  .theme-toggle {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    border-radius: 8px;
+    padding: 6px 12px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+  .shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+
+  nav.sidebar {
+    position: sticky;
+    top: 49px;
+    align-self: start;
+    height: calc(100vh - 49px);
+    overflow-y: auto;
+    padding: 24px 14px 40px 20px;
+    font-size: 0.89rem;
+  }
+  nav.sidebar h4 {
+    text-transform: uppercase;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    color: var(--fg-muted);
+    margin: 20px 0 6px;
+  }
+  nav.sidebar h4:first-child { margin-top: 0; }
+  nav.sidebar ul { list-style: none; margin: 0; padding: 0; }
+  nav.sidebar li a {
+    display: block;
+    padding: 5px 10px;
+    margin: 1px 0;
+    border-radius: 7px;
+    color: var(--fg-muted);
+    text-decoration: none;
+    border-left: 2px solid transparent;
+  }
+  nav.sidebar li.sub a { padding-left: 22px; font-size: 0.93em; }
+  nav.sidebar li a:hover { background: var(--accent-soft); color: var(--fg); }
+  nav.sidebar li a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-left-color: var(--accent);
+    font-weight: 600;
+  }
+
+  main {
+    min-width: 0;
+    padding: 40px clamp(20px, 4vw, 56px) 100px;
+  }
+
+  header.hero {
+    padding: 8px 0 34px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 34px;
+  }
+  header.hero h1 {
+    font-size: clamp(1.8rem, 3vw, 2.4rem);
+    margin: 0 0 8px;
+    letter-spacing: -0.01em;
+  }
+  header.hero p.tagline {
+    color: var(--fg-muted);
+    font-size: 1.08rem;
+    max-width: 60ch;
+    margin: 0 0 18px;
+  }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.76rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid transparent;
+    font-weight: 600;
+  }
+  .badge.outline {
+    background: transparent;
+    color: var(--fg-muted);
+    border-color: var(--border);
+    font-weight: 500;
+  }
+
+  section { margin-bottom: 52px; scroll-margin-top: 64px; }
+  section > h2 {
+    font-size: 1.55rem;
+    margin: 0 0 6px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  section > .lede {
+    color: var(--fg-muted);
+    max-width: 72ch;
+    margin: 10px 0 22px;
+  }
+  h3 {
+    font-size: 1.18rem;
+    margin: 30px 0 10px;
+    scroll-margin-top: 64px;
+  }
+  h4 {
+    font-size: 1rem;
+    margin: 20px 0 8px;
+  }
+  p { max-width: 74ch; }
+  ul, ol { max-width: 74ch; padding-left: 1.3em; }
+  li { margin: 4px 0; }
+
+  .pov-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+    margin: 20px 0 8px;
+  }
+  .pov-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+  }
+  .pov-card h3 { margin-top: 0; }
+  .pov-card a.pov-link {
+    display: inline-block;
+    margin-top: 6px;
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 14px 0 26px;
+    font-size: 0.92rem;
+  }
+  caption { text-align: left; caption-side: top; font-size: 0.85rem; color: var(--fg-muted); margin-bottom: 6px; }
+  th, td {
+    border-bottom: 1px solid var(--border);
+    padding: 8px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { color: var(--fg-muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em; }
+  td code { white-space: nowrap; }
+
+  .cmd-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 22px 22px;
+    margin: 18px 0 30px;
+    box-shadow: var(--shadow);
+  }
+  .cmd-card > h3 {
+    margin-top: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .cmd-card > h3 code {
+    font-size: 1rem;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .kind-pill {
+    display: inline-block;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+  }
+  .kind-prompt { color: var(--kind-prompt); }
+  .kind-response { color: var(--kind-response); }
+  .kind-thinking { color: var(--kind-thinking); }
+  .kind-tool_use, .kind-tool_result { color: var(--kind-tool); }
+  .kind-attachment, .kind-other { color: var(--kind-other); }
+
+  .callout {
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 12px 16px;
+    margin: 18px 0;
+    font-size: 0.94rem;
+  }
+  .callout.warn { border-left-color: var(--kind-tool); }
+  .callout strong { display: block; margin-bottom: 3px; }
+
+  .arch-diagram {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: stretch;
+    margin: 20px 0 10px;
+  }
+  .arch-col {
+    flex: 1 1 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .arch-box {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    font-size: 0.85rem;
+    box-shadow: var(--shadow);
+  }
+  .arch-box .t { font-weight: 700; display: block; margin-bottom: 2px; }
+  .arch-box .d { color: var(--fg-muted); font-size: 0.85em; }
+  .arch-arrow {
+    text-align: center;
+    color: var(--fg-muted);
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+
+  dl.glossary dt {
+    font-weight: 700;
+    margin-top: 14px;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 0.95rem;
+  }
+  dl.glossary dd { margin: 3px 0 0; color: var(--fg-muted); max-width: 68ch; }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 24px clamp(20px, 4vw, 56px) 60px;
+    color: var(--fg-muted);
+    font-size: 0.85rem;
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+
+  .backtotop {
+    display: inline-block;
+    margin-top: 6px;
+    font-size: 0.82rem;
+  }
+
+  @media (max-width: 880px) {
+    .shell { grid-template-columns: 1fr; }
+    .nav-toggle { display: inline-flex; }
+    nav.sidebar {
+      position: fixed;
+      top: 49px;
+      left: 0;
+      right: 0;
+      height: calc(100vh - 49px);
+      background: var(--bg);
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      z-index: 20;
+      padding-top: 16px;
+    }
+    body.nav-open nav.sidebar { transform: translateX(0); }
+    main { padding-top: 28px; }
+  }
+
+  ::selection { background: var(--accent); color: var(--accent-fg); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="nav-toggle" id="navToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+  <span class="brand">caca<span class="dot">.</span></span>
+  <span class="spacer"></span>
+  <button class="theme-toggle" id="themeToggle" type="button">
+    <span id="themeIcon">🌓</span><span id="themeLabel">Auto</span>
+  </button>
+</div>
+
+<div class="shell">
+  <nav class="sidebar" id="sidebar" aria-label="Table of contents">
+    <h4>Manual</h4>
+    <ul>
+      <li><a href="#overview">Overview</a></li>
+    </ul>
+
+    <h4>For End Users</h4>
+    <ul>
+      <li><a href="#users">Introduction</a></li>
+      <li class="sub"><a href="#install">Installation</a></li>
+      <li class="sub"><a href="#quickstart">Quick start</a></li>
+      <li class="sub"><a href="#state-dir">The state directory</a></li>
+      <li class="sub"><a href="#cmd-scan">caca scan</a></li>
+      <li class="sub"><a href="#cmd-import">caca import</a></li>
+      <li class="sub"><a href="#cmd-search">caca search</a></li>
+      <li class="sub"><a href="#cmd-status">caca status</a></li>
+      <li class="sub"><a href="#cmd-list">caca list</a></li>
+      <li class="sub"><a href="#cmd-session">caca session</a></li>
+      <li class="sub"><a href="#privacy">Privacy &amp; performance</a></li>
+    </ul>
+
+    <h4>For Developers</h4>
+    <ul>
+      <li><a href="#developers">Introduction</a></li>
+      <li class="sub"><a href="#architecture">Architecture</a></li>
+      <li class="sub"><a href="#data-model">Data model</a></li>
+      <li class="sub"><a href="#ingestion">Ingestion pipeline</a></li>
+      <li class="sub"><a href="#embeddings">Embedding pipeline</a></li>
+      <li class="sub"><a href="#search-internals">Search internals</a></li>
+      <li class="sub"><a href="#extending">Extending caca</a></li>
+      <li class="sub"><a href="#testing">Testing philosophy</a></li>
+      <li class="sub"><a href="#conventions">Project conventions</a></li>
+    </ul>
+
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="#glossary">Glossary</a></li>
+    </ul>
+  </nav>
+
+  <main>
+
+    <header class="hero">
+      <h1>caca — coding agent context assistant</h1>
+      <p class="tagline">
+        A local-first tool that collects, indexes, and searches the history of your conversations
+        with coding agents — starting with Claude Code and the claude.ai web UI — so you can find
+        that thing you or the agent said three weeks ago, in the project you've since forgotten the name of.
+      </p>
+      <div class="badges">
+        <span class="badge">Local SQLite database</span>
+        <span class="badge">FTS5 + vector search</span>
+        <span class="badge">Offline embeddings</span>
+        <span class="badge outline">Python 3.12+</span>
+        <span class="badge outline">Click CLI</span>
+      </div>
+    </header>
+
+    <section id="overview">
+      <h2>Overview</h2>
+      <p class="lede">
+        Coding agents accumulate a huge amount of useful context across sessions — design decisions,
+        debugging dead-ends, exact commands that worked — that normally evaporates the moment a
+        terminal window closes. <code>caca</code> scans that history off disk (and from claude.ai
+        exports), stores it in a single SQLite file, and gives you keyword, semantic, and hybrid
+        search over it, plus a few commands to browse what's there.
+      </p>
+
+      <div class="pov-grid">
+        <div class="pov-card">
+          <h3>🧑‍💻 I just want to use it</h3>
+          <p>Install it, point it at your session history, and search. No need to know how any of
+             it works internally.</p>
+          <a class="pov-link" href="#users">Jump to the end-user guide →</a>
+        </div>
+        <div class="pov-card">
+          <h3>🛠️ I want to extend or hack on it</h3>
+          <p>Architecture, schema, and the reasoning behind the ingestion and embedding design —
+             for adding a new agent source, a new embedding model, or a new search mode.</p>
+          <a class="pov-link" href="#developers">Jump to the developer guide →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- END USERS                                                     -->
+    <!-- ============================================================ -->
+
+    <section id="users">
+      <h2>For End Users</h2>
+      <p class="lede">
+        Everything here assumes you just want a working tool. <code>caca</code> never sends your
+        session content anywhere: ingestion reads local files, and search embeddings are computed
+        by a small model that runs entirely on your machine.
+      </p>
+
+      <h3 id="install">Installation</h3>
+      <p>caca is a standard Python package (managed with <a href="https://docs.astral.sh/uv/" target="_blank" rel="noopener">uv</a> during development). From a checkout:</p>
+      <pre><button class="copy-btn" type="button">Copy</button><code>uv sync
+uv run caca -h</code></pre>
+      <p>Or install it as a standalone tool so <code>caca</code> is on your <code>PATH</code>:</p>
+      <pre><button class="copy-btn" type="button">Copy</button><code>uv tool install .</code></pre>
+
+      <h3 id="quickstart">Quick start</h3>
+      <ol>
+        <li>Ingest your local Claude Code history:
+          <pre><button class="copy-btn" type="button">Copy</button><code>caca scan</code></pre>
+        </li>
+        <li>(Optional) Ingest a claude.ai data export you downloaded from claude.ai's settings:
+          <pre><button class="copy-btn" type="button">Copy</button><code>caca import ~/Downloads/data-*.zip</code></pre>
+        </li>
+        <li>See what's in the database:
+          <pre><button class="copy-btn" type="button">Copy</button><code>caca status
+caca list</code></pre>
+        </li>
+        <li>Search it:
+          <pre><button class="copy-btn" type="button">Copy</button><code>caca search "sqlite-vec cosine distance"</code></pre>
+        </li>
+        <li>Look at one session in full:
+          <pre><button class="copy-btn" type="button">Copy</button><code>caca session 42</code></pre>
+        </li>
+      </ol>
+      <div class="callout">
+        <strong>Re-running scan/import is always safe.</strong>
+        Both commands are incremental: already-ingested sessions and messages are skipped, so you
+        can put <code>caca scan</code> in a cron job or just run it whenever you feel like it.
+      </div>
+
+      <h3 id="state-dir">The state directory</h3>
+      <p>
+        Everything caca knows lives in one SQLite file, <code>caca.db</code>, inside a
+        <em>state directory</em>. By default that's your platform's XDG state directory
+        (<code>~/.local/state/caca</code> on Linux). Override it with the global
+        <code>-s</code>/<code>--state</code> option, before the subcommand:
+      </p>
+      <pre><button class="copy-btn" type="button">Copy</button><code>caca -s ./my-caca-state scan
+caca -s ./my-caca-state search "docker compose"</code></pre>
+      <p>This is handy for keeping a separate database per machine, per project, or just for testing.</p>
+
+      <h3 id="cmd-scan">
+        <span class="kind-pill">command</span> <code>caca scan</code>
+      </h3>
+      <div class="cmd-card">
+        <p>
+          Discovers Claude Code session files under <code>~/.claude/projects/*/*.jsonl</code> and
+          ingests any content not already in the database. Because Claude Code session files are
+          append-only, caca tracks how many lines of each file it has already read and only parses
+          the new tail on subsequent runs.
+        </p>
+        <table>
+          <tr><th>Option</th><th>Description</th></tr>
+          <tr><td><code>-n</code>, <code>--dry-run</code></td><td>Print what would be ingested (new sessions, new entries per project) without writing anything.</td></tr>
+        </table>
+        <pre><button class="copy-btn" type="button">Copy</button><code>caca scan --dry-run
+caca scan</code></pre>
+        <p>
+          After writing new entries, <code>scan</code> also computes embeddings for anything new
+          (see <a href="#privacy">Privacy &amp; performance</a> for what that costs on first run).
+        </p>
+      </div>
+
+      <h3 id="cmd-import">
+        <span class="kind-pill">command</span> <code>caca import</code>
+      </h3>
+      <div class="cmd-card">
+        <p>
+          Ingests one or more <strong>claude.ai data export</strong> zip files (the ones you get
+          from claude.ai's Settings → Export data). Like <code>scan</code>, it's incremental: a
+          conversation that grew new messages since a previous import only has the new messages
+          added.
+        </p>
+        <table>
+          <tr><th>Option</th><th>Description</th></tr>
+          <tr><td><code>ZIP_FILES...</code></td><td>One or more paths to export zip files (required).</td></tr>
+          <tr><td><code>-n</code>, <code>--dry-run</code></td><td>Print what would be imported without writing anything.</td></tr>
+        </table>
+        <pre><button class="copy-btn" type="button">Copy</button><code>caca import ~/Downloads/data-2026-*.zip --dry-run
+caca import ~/Downloads/data-2026-*.zip</code></pre>
+        <p>Only the actual conversation history (<code>conversations.json</code>) is imported;
+           project documents and cross-conversation memories in the export aren't currently indexed.</p>
+      </div>
+
+      <h3 id="cmd-search">
+        <span class="kind-pill">command</span> <code>caca search</code>
+      </h3>
+      <div class="cmd-card">
+        <p>
+          Searches everything ingested so far. By default it runs <strong>both</strong> a keyword
+          search and a semantic (meaning-based) search and fuses the two rankings together, so you
+          get good results whether you remember the exact words or just the gist.
+        </p>
+        <table>
+          <tr><th>Option</th><th>Description</th></tr>
+          <tr><td><code>TERMS...</code></td><td>Search terms (required, unless <code>--dump-fields</code> is given).</td></tr>
+          <tr><td><code>-k</code>, <code>--keyword</code></td><td>Keyword (full-text) search only.</td></tr>
+          <tr><td><code>-s</code>, <code>--semantic</code></td><td>Semantic (vector similarity) search only.</td></tr>
+          <tr><td><code>-F</code>, <code>--field</code></td><td>Restrict matches to one entry kind; repeatable. See below.</td></tr>
+          <tr><td><code>--dump-fields</code></td><td>Print the entry kinds that can be passed to <code>-F</code> and exit.</td></tr>
+          <tr><td><code>-f</code>, <code>--format</code></td><td><code>summary</code> (default, human-readable) or <code>json</code>.</td></tr>
+          <tr><td><code>-o</code>, <code>--output</code></td><td>Where to write results: <code>-</code> for stdout (default) or a file path.</td></tr>
+          <tr><td><code>-c</code>, <code>--count</code></td><td>How many ranked results to return (default 1).</td></tr>
+        </table>
+
+        <h4>Neither flag → hybrid (recommended default)</h4>
+        <pre><button class="copy-btn" type="button">Copy</button><code>caca search -c 5 "why did the fts5 query break"</code></pre>
+
+        <h4>Keyword-only</h4>
+        <p>Fastest, and exact — useful for error messages, flag names, or code identifiers.</p>
+        <pre><button class="copy-btn" type="button">Copy</button><code>caca search -k -c 5 "UNIQUE constraint failed"</code></pre>
+
+        <h4>Semantic-only</h4>
+        <p>Finds conceptually related content even if the wording is completely different.</p>
+        <pre><button class="copy-btn" type="button">Copy</button><code>caca search -s -c 5 "that time the embeddings were too slow"</code></pre>
+
+        <h4>Restricting to specific entry kinds</h4>
+        <p>
+          Every ingested message is broken into typed <strong>entries</strong> — prompts, thinking
+          blocks, responses, tool calls, tool results, attachments, and miscellaneous bookkeeping.
+          <code>--dump-fields</code> lists them:
+        </p>
+        <pre><button class="copy-btn" type="button">Copy</button><code>$ caca search --dump-fields
+prompt
+thinking
+response
+tool_use
+tool_result
+attachment
+other</code></pre>
+        <p>Use <code>-F</code> (repeatable) to search within just one or more of those:</p>
+        <pre><button class="copy-btn" type="button">Copy</button><code># only things *you* typed
+caca search -F prompt -c 10 "docker compose"
+
+# only the assistant's actual answers, not its tool calls
+caca search -F response -c 10 "final recommendation"</code></pre>
+
+        <h4>JSON output, for scripting</h4>
+        <pre><button class="copy-btn" type="button">Copy</button><code>caca search -f json -c 3 "beads workflow" | jq '.[].entry.text'</code></pre>
+      </div>
+
+      <h3 id="cmd-status">
+        <span class="kind-pill">command</span> <code>caca status</code>
+      </h3>
+      <div class="cmd-card">
+        <p>A quick summary of what's in the database: how many sessions (by source), how many
+           entries (by kind), and how many embeddings exist for which model.</p>
+        <pre><button class="copy-btn" type="button">Copy</button><code>$ caca status
+Database: /home/you/.local/state/caca/caca.db (22.6MB)
+
+Sessions: 37
+  claude-code: 37
+
+Entries: 5698
+  other: 2116
+  prompt: 243
+  response: 552
+  thinking: 441
+  tool_result: 1173
+  tool_use: 1173
+
+Embeddings:
+  fastembed/BAAI/bge-small-en-v1.5 (384d) entry: 4056
+  fastembed/BAAI/bge-small-en-v1.5 (384d) session: 37</code></pre>
+      </div>
+
+      <h3 id="cmd-list">
+        <span class="kind-pill">command</span> <code>caca list</code>
+      </h3>
+      <div class="cmd-card">
+        <p>
+          Lists every session, most recently updated first, with an id you can pass to
+          <code>caca session</code>. The summary column uses the session's title if one exists,
+          otherwise the first line of the first real prompt (Claude Code's own internal wrapper
+          messages, like the caveat it injects around slash commands, are skipped so you get
+          something meaningful).
+        </p>
+        <pre><button class="copy-btn" type="button">Copy</button><code>$ caca list
+ID  SOURCE       ENTRIES  UPDATED              SUMMARY
+16  claude-code     1163  2026-07-04T16:40:27  Plan caca Python package for Claude coding agent tools
+30  claude-code       41  2026-07-04T13:54:47  Fix tools summary command outside source directory
+37  claude-code      484  2026-07-04T13:40:09  Install CLI entry points from external packages with uv
+...</code></pre>
+      </div>
+
+      <h3 id="cmd-session">
+        <span class="kind-pill">command</span> <code>caca session &lt;id&gt;</code>
+      </h3>
+      <div class="cmd-card">
+        <p>Shows one session in full — metadata plus every entry in order — using the id from
+           <code>caca list</code>.</p>
+        <table>
+          <tr><th>Option</th><th>Description</th></tr>
+          <tr><td><code>SESSION_ID</code></td><td>The internal session id (required).</td></tr>
+          <tr><td><code>-f</code>, <code>--format</code></td><td><code>summary</code> (default) or <code>json</code> — same formatters as <code>caca search</code>.</td></tr>
+          <tr><td><code>-o</code>, <code>--output</code></td><td>Where to write it: stdout or a file path.</td></tr>
+        </table>
+        <pre><button class="copy-btn" type="button">Copy</button><code>caca session 25
+caca session 25 -f json -o session-25.json</code></pre>
+      </div>
+
+      <h3 id="privacy">Privacy &amp; performance</h3>
+      <ul>
+        <li><strong>Nothing leaves your machine.</strong> Both ingestion and search embeddings run
+            locally via <a href="https://github.com/qdrant/fastembed" target="_blank" rel="noopener">fastembed</a>,
+            a small ONNX model (currently <code>BAAI/bge-small-en-v1.5</code>, 384 dimensions).</li>
+        <li><strong>One-time model download.</strong> The first time embeddings are needed, fastembed
+            downloads the (public, not your data) model weights (~70&nbsp;MB) from Hugging Face and
+            caches them under your platform's cache directory. After that, everything is offline.</li>
+        <li><strong>First full scan takes a few minutes.</strong> Embedding thousands of entries on a
+            CPU is the slow part of a first-time <code>scan</code>/<code>import</code> — expect on the
+            order of minutes for a multi-month history, one time only. Every run after that only
+            embeds newly-added content, which is fast.</li>
+        <li><strong>The database is just a file.</strong> Back it up, copy it between machines, or
+            delete it and re-run <code>scan</code>/<code>import</code> — nothing about it is precious
+            beyond the time it took to build.</li>
+      </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- DEVELOPERS                                                    -->
+    <!-- ============================================================ -->
+
+    <section id="developers">
+      <h2>For Developers</h2>
+      <p class="lede">
+        This section explains how caca is built, why it's built that way, and where to look when
+        extending it — a new ingestion source, a different embedding model, or a new search mode.
+      </p>
+
+      <h3 id="architecture">Architecture</h3>
+      <p>
+        caca is a thin Click CLI (<code>src/caca/__main__.py</code>) over a handful of small,
+        mostly-independent modules. Command bodies stay a few lines; the actual logic lives in the
+        modules below.
+      </p>
+      <div class="arch-diagram">
+        <div class="arch-col">
+          <div class="arch-box"><span class="t">ingest/claude_code.py</span><span class="d">scan: discover + parse jsonl</span></div>
+          <div class="arch-box"><span class="t">ingest/claude_ai.py</span><span class="d">import: parse export zip</span></div>
+          <div class="arch-box"><span class="t">ingest/model.py</span><span class="d">shared ParsedEntry / ParsedSession</span></div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-col">
+          <div class="arch-box"><span class="t">db.py</span><span class="d">connection, core schema, entry inserts</span></div>
+          <div class="arch-box"><span class="t">bookmark.py</span><span class="d">incremental-ingest bookkeeping</span></div>
+          <div class="arch-box"><span class="t">fts.py</span><span class="d">FTS5 index + triggers</span></div>
+          <div class="arch-box"><span class="t">vecstore.py</span><span class="d">multi-model vector storage</span></div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-col">
+          <div class="arch-box"><span class="t">embeddings/</span><span class="d">provider interface, fastembed, refresh</span></div>
+          <div class="arch-box"><span class="t">search/</span><span class="d">keyword, semantic, hybrid, output</span></div>
+          <div class="arch-box"><span class="t">sessions.py, status.py</span><span class="d">list / session / status commands</span></div>
+        </div>
+      </div>
+
+      <h3 id="data-model">Data model</h3>
+      <p>
+        Everything lives in one SQLite file. There's no ORM; modules issue SQL directly against a
+        shared <code>sqlite3.Connection</code> (row factory <code>sqlite3.Row</code>).
+      </p>
+
+      <h4>Core tables (<code>db.py</code>)</h4>
+      <table>
+        <tr><th>Table</th><th>Purpose</th></tr>
+        <tr><td><code>sources</code></td><td>Registry of ingestion sources: <code>claude-code</code>, <code>claude-ai-web</code>.</td></tr>
+        <tr><td><code>sessions</code></td><td>One row per conversation. Carries <code>external_id</code> (source-native id), <code>title</code>, <code>project_hint</code>, timestamps, and the incremental-ingest bookkeeping columns <code>last_ingested_marker</code> (JSON) and <code>content_digest</code>.</td></tr>
+        <tr><td><code>entries</code></td><td>One row per indexed unit: a prompt, a thinking block, a response, a tool call, a tool result, an attachment, or a bookkeeping "other" record. See <code>kind</code> below.</td></tr>
+      </table>
+      <p>
+        <code>entries.kind</code> is CHECK-constrained to the values in <code>db.ENTRY_KINDS</code> —
+        <span class="kind-pill kind-prompt">prompt</span>
+        <span class="kind-pill kind-response">response</span>
+        <span class="kind-pill kind-thinking">thinking</span>
+        <span class="kind-pill kind-tool_use">tool_use</span>
+        <span class="kind-pill kind-tool_result">tool_result</span>
+        <span class="kind-pill kind-attachment">attachment</span>
+        <span class="kind-pill kind-other">other</span>
+        — the same constant backs both the schema constraint and <code>caca search --dump-fields</code>/<code>-F</code>, so they can't drift apart.
+      </p>
+      <p>
+        Uniqueness is <code>(session_id, source_seq, seq)</code>, not <code>external_uuid</code>.
+        <code>source_seq</code> is the position of the raw source record an entry came from (a
+        jsonl line index for Claude Code, a <code>chat_messages</code> index for claude.ai);
+        <code>seq</code> disambiguates multiple content blocks within one record. This exists
+        because some source records legitimately reuse another record's uuid (Claude Code's
+        <code>file-history-snapshot</code> records alias the uuid of an adjacent message), which
+        made <code>external_uuid</code> alone unsafe as a uniqueness key.
+      </p>
+
+      <h4>Search indexes</h4>
+      <table>
+        <tr><th>What</th><th>Where</th><th>Notes</th></tr>
+        <tr><td>Full-text</td><td><code>fts.py</code> — <code>entries_fts</code></td><td>External-content FTS5 table over <code>entries.text</code>, kept in sync purely by <code>AFTER INSERT/UPDATE/DELETE</code> triggers.</td></tr>
+        <tr><td>Vectors</td><td><code>vecstore.py</code></td><td>See below — multi-model, two granularities.</td></tr>
+      </table>
+
+      <h4>Embedding storage (<code>vecstore.py</code>)</h4>
+      <p>
+        Designed around two requirements: the embedding library/model must be swappable later, and
+        more than one model's embeddings may coexist for the same text (e.g. mid-migration).
+      </p>
+      <table>
+        <tr><th>Table</th><th>Purpose</th></tr>
+        <tr><td><code>embedding_models</code></td><td>Registry: <code>(library, model_name, dimension)</code>, e.g. <code>('fastembed', 'BAAI/bge-small-en-v1.5', 384)</code>.</td></tr>
+        <tr><td><code>embedding_records</code></td><td>Metadata keyed by <code>(target_type, target_id, model_id)</code> where <code>target_type</code> is <code>'entry'</code> or <code>'session'</code>; records <code>content_digest</code> and <code>computed_at</code> for staleness checks.</td></tr>
+        <tr><td><code>vec_&lt;target_type&gt;_&lt;model_id&gt;</code></td><td>One <a href="https://github.com/asg017/sqlite-vec" target="_blank" rel="noopener">sqlite-vec</a> <code>vec0</code> virtual table per (target_type, model) pair — vec0 requires one fixed dimension per table, so a new model gets its own table, created lazily. <code>embedding_records.id</code> is the shared rowid space between a vec0 table and its metadata row.</td></tr>
+      </table>
+      <div class="callout">
+        <strong>Why two target types instead of one?</strong>
+        Entry-level embeddings are fine-grained (one per prompt/response/tool call/etc.); a
+        session-level "roll-up" embedding also exists, derived by mean-pooling a session's entry
+        vectors — see <a href="#embeddings">Embedding pipeline</a> for why that avoids ever needing
+        to chunk-and-embed a long concatenated session text.
+      </div>
+
+      <h3 id="ingestion">Ingestion pipeline</h3>
+      <p>
+        Both sources produce the same normalized shape (<code>ingest/model.py</code>):
+        <code>ParsedSession</code> (title, project_hint, timestamps) and a list of
+        <code>ParsedEntry</code> (kind, role, text, timestamp, metadata, and the original
+        <code>raw_json</code> record for later reconstruction).
+      </p>
+      <table>
+        <tr><th>Source</th><th>Module</th><th>Reads</th><th>Incremental unit</th></tr>
+        <tr><td>Claude Code</td><td><code>ingest/claude_code.py</code></td><td><code>~/.claude/projects/*/*.jsonl</code></td><td>jsonl line count (files are append-only)</td></tr>
+        <tr><td>claude.ai export</td><td><code>ingest/claude_ai.py</code></td><td><code>conversations.json</code> inside the export zip</td><td><code>chat_messages</code> count per conversation</td></tr>
+      </table>
+      <p>
+        Both flows share the same shape: discover → diff against the session's stored bookmark
+        (<code>bookmark.py</code>) → parse only the new suffix → write via <code>db.insert_entries</code>
+        → recompute the session's <code>content_digest</code> → trigger embedding refresh for
+        touched sessions. <code>--dry-run</code> stops right before the write step.
+      </p>
+      <p>
+        <code>bookmark.py</code>'s helpers are deliberately source-agnostic — <code>new_items()</code>
+        just slices a list by a stored count, and <code>compute_digest()</code> hashes a session's
+        ordered entry texts — so both ingestion paths reuse identical bookkeeping logic.
+      </p>
+
+      <h3 id="embeddings">Embedding pipeline</h3>
+      <p>
+        <code>embeddings/base.py</code> defines the <code>EmbeddingProvider</code> interface:
+        <code>library</code>, <code>model_name</code>, <code>dimension</code>, and
+        <code>embed(texts) -&gt; list[list[float]]</code>. The only concrete implementation today
+        is <code>embeddings/fastembed_provider.py</code> (<code>FastEmbedProvider</code>), but
+        nothing else in the codebase imports fastembed directly — everything goes through the
+        interface.
+      </p>
+      <p><code>embeddings/refresh.py</code> does the actual work, in two steps:</p>
+      <ol>
+        <li>
+          <strong><code>refresh_entry_embeddings()</code></strong> — embeds any of a session's
+          entries not yet embedded for the current model. Entries are insert-only/immutable, so a
+          <code>content_digest</code> match means "never re-embed." Same-session texts are batched
+          into bounded, length-sorted sub-batches (64 texts each) per <code>provider.embed()</code>
+          call — sorting by length keeps a batch's padding overhead close to its own longest text
+          instead of being dragged out by one long outlier elsewhere in the session. (This batching
+          exists because embedding one entry at a time made a full-history backfill impractically
+          slow — a real bug found via testing against real data, not a hypothetical.)
+        </li>
+        <li>
+          <strong><code>refresh_session_rollup_embedding()</code></strong> — derives the session's
+          roll-up vector by <em>mean-pooling its already-computed entry vectors</em>, rather than
+          concatenating and chunk-embedding the session's full text. This is deliberate: session
+          text can be arbitrarily long, and pooling vectors that already exist sidesteps the
+          problem entirely instead of solving it with more chunking logic.
+        </li>
+      </ol>
+      <p>
+        <code>refresh_touched_sessions()</code> is the single entry point both
+        <code>ingest/claude_code.py</code> and <code>ingest/claude_ai.py</code> call after writing
+        new entries, so the two ingestion paths can't drift into different embedding behavior.
+      </p>
+
+      <h3 id="search-internals">Search internals</h3>
+      <table>
+        <tr><th>Mode</th><th>Module</th><th>How</th></tr>
+        <tr><td>Keyword</td><td><code>search/keyword.py</code></td><td>Builds a safe FTS5 <code>MATCH</code> expression (each term quoted as a literal phrase, ANDed together) and ranks by bm25.</td></tr>
+        <tr><td>Semantic</td><td><code>search/semantic.py</code></td><td>Embeds the query with the default provider and runs a <code>vec0</code> KNN query against entry-level vectors.</td></tr>
+        <tr><td>Hybrid (default)</td><td><code>search/hybrid.py</code></td><td>Runs both and fuses the two ranked lists via <strong>Reciprocal Rank Fusion</strong> (score = Σ 1/(k+rank), k=60) — both inputs are already entry-granular, so this is a direct fusion with no cross-granularity reconciliation needed.</td></tr>
+      </table>
+      <p>
+        <code>-F/--field</code> filtering (<code>kinds</code> parameter, threaded through all three
+        modules) is a plain SQL <code>AND entries.kind IN (...)</code> for keyword search. Semantic
+        search has no equivalent native filter in sqlite-vec's <code>vec0</code> KNN, so it
+        overfetches a larger candidate pool and filters/truncates in Python
+        (<code>search/semantic.py</code>'s <code>KIND_FILTER_OVERFETCH</code>).
+      </p>
+      <p>
+        <code>search/common.py</code>'s <code>with_session_context()</code> is the one place that
+        joins an entry row back to its session/source for display, used by all three search modes
+        plus <code>caca session</code>, so result shape and field names stay identical everywhere.
+        <code>search/output.py</code> then formats that shared shape as <code>summary</code> or
+        <code>json</code> (nesting each hit's original <code>raw_json</code> record under
+        <code>entry.raw</code>, so JSON output stays reconstructable to the ingested schema rather
+        than just dumping DB columns).
+      </p>
+
+      <h3 id="extending">Extending caca</h3>
+
+      <h4>Adding a new ingestion source</h4>
+      <ol>
+        <li>Write a parser producing <code>ParsedSession</code>/<code>ParsedEntry</code> (see <code>ingest/model.py</code>).</li>
+        <li>Register a new row in <code>sources</code> via <code>db.get_or_create_source(conn, "your-source-name")</code>.</li>
+        <li>Pick an incremental unit (a line count, a message count, whatever your source's native format supports) and reuse <code>bookmark.py</code>'s helpers for the diff/digest bookkeeping.</li>
+        <li>Call <code>db.insert_entries()</code> for new entries and <code>refresh.refresh_touched_sessions()</code> afterward.</li>
+      </ol>
+
+      <h4>Swapping or adding an embedding model</h4>
+      <ol>
+        <li>Implement <code>EmbeddingProvider</code> (library, model_name, dimension, embed()).</li>
+        <li>Point <code>embeddings/__init__.py</code>'s <code>get_default_provider()</code> at it (or make it configurable — that's not built yet).</li>
+        <li>No schema changes needed: <code>vecstore.get_or_create_model()</code> registers the new (library, model_name) pairing automatically, and a new per-model <code>vec0</code> table is created lazily. Old and new models' embeddings coexist.</li>
+      </ol>
+
+      <h4>Adding a new search mode</h4>
+      <p>
+        Follow the shape of <code>search/keyword.py</code> or <code>search/semantic.py</code>:
+        return a list of dicts built via <code>search/common.with_session_context()</code> so
+        output formatting and any future fusion logic work unmodified.
+      </p>
+
+      <h3 id="testing">Testing philosophy</h3>
+      <ul>
+        <li><strong>Unit tests everywhere</strong> (pytest, one test module roughly per source
+            module), using an in-memory-shaped <code>FakeEmbeddingProvider</code> so the test
+            suite never downloads a model or hits the network.</li>
+        <li><strong>Real-data smoke testing is not optional.</strong> Every non-trivial piece of
+            this codebase was exercised against a real <code>~/.claude/projects</code> tree and a
+            real claude.ai export zip before being considered done. That's exactly how several real
+            bugs were caught that unit tests with synthetic fixtures didn't: a uniqueness-key
+            collision from Claude Code's <code>file-history-snapshot</code> records, a
+            zero-message claude.ai conversation silently dropped, a session-embedding
+            text-ordering bug, and an embedding-throughput bug (unbounded batches made a full
+            backfill hang).</li>
+        <li><strong>Run the suite:</strong>
+          <pre><button class="copy-btn" type="button">Copy</button><code>uv run pytest -q</code></pre>
+        </li>
+      </ul>
+
+      <h3 id="conventions">Project conventions</h3>
+      <ul>
+        <li>
+          Work is tracked with <a href="https://github.com/steveyegge/beads" target="_blank" rel="noopener">Beads</a>
+          (<code>bd</code>) — epics broken into tasks with explicit dependencies, closed with a
+          reason once verified. <code>bd ready</code> shows unblocked work;
+          <code>bd show &lt;id&gt;</code> shows an issue's design notes and acceptance criteria.
+        </li>
+        <li>Command functions in <code>__main__.py</code> stay a few lines: parse options, call a
+            <code>run_*</code> function elsewhere, done. All real logic lives outside the CLI
+            layer so it's directly unit-testable.</li>
+        <li>No ORM, no migrations framework — the schema is small enough that plain SQL plus a
+            <code>PRAGMA user_version</code> check is the right amount of machinery.</li>
+        <li><code>*.db</code> files are gitignored; the database is a local, regenerable artifact.</li>
+      </ul>
+    </section>
+
+    <section id="glossary">
+      <h2>Glossary</h2>
+      <dl class="glossary">
+        <dt>session</dt>
+        <dd>One conversation with a coding agent — one Claude Code jsonl file, or one claude.ai <code>conversations.json</code> entry. A row in the <code>sessions</code> table.</dd>
+
+        <dt>entry</dt>
+        <dd>One indexed unit within a session: a single prompt, thinking block, response, tool call, tool result, attachment, or bookkeeping record. A row in the <code>entries</code> table.</dd>
+
+        <dt>kind</dt>
+        <dd>The type of an entry — one of <code>prompt</code>, <code>thinking</code>, <code>response</code>, <code>tool_use</code>, <code>tool_result</code>, <code>attachment</code>, <code>other</code>. See <code>db.ENTRY_KINDS</code>.</dd>
+
+        <dt>source</dt>
+        <dd>Where a session came from: <code>claude-code</code> (local jsonl files) or <code>claude-ai-web</code> (claude.ai export zips).</dd>
+
+        <dt>source_seq</dt>
+        <dd>The position of the raw record an entry was derived from within its source (a jsonl line index, or a <code>chat_messages</code> index) — used for both incremental-ingest bookkeeping and as part of the entries table's uniqueness key.</dd>
+
+        <dt>roll-up (embedding)</dt>
+        <dd>A single per-session vector summarizing the whole conversation, derived by mean-pooling that session's entry-level vectors rather than embedding concatenated session text directly.</dd>
+
+        <dt>target_type</dt>
+        <dd>Which kind of thing an embedding vector belongs to: <code>entry</code> or <code>session</code>. Part of <code>embedding_records</code>' key, and of each per-model vec0 table's name.</dd>
+
+        <dt>RRF (Reciprocal Rank Fusion)</dt>
+        <dd>The algorithm caca's hybrid search mode uses to combine keyword and semantic rankings: each list contributes 1/(k+rank) per result, summed across lists.</dd>
+
+        <dt>state directory</dt>
+        <dd>The directory holding <code>caca.db</code>; defaults to the XDG state directory, overridable with the global <code>-s</code>/<code>--state</code> option.</dd>
+      </dl>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  <p>caca — coding agent context assistant. This manual is a single self-contained HTML file
+     (<code>docs/manual/index.html</code>) with no external dependencies — open it directly in a
+     browser, no server required.</p>
+  <a class="backtotop" href="#overview">↑ Back to top</a>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- theme toggle: auto (system) -> light -> dark -> auto ---------- */
+  var root = document.documentElement;
+  var STORAGE_KEY = "caca-manual-theme";
+  var btn = document.getElementById("themeToggle");
+  var icon = document.getElementById("themeIcon");
+  var label = document.getElementById("themeLabel");
+
+  function applyTheme(mode) {
+    if (mode === "light" || mode === "dark") {
+      root.setAttribute("data-theme", mode);
+    } else {
+      root.removeAttribute("data-theme");
+    }
+    icon.textContent = mode === "light" ? "☀️" : mode === "dark" ? "🌙" : "🌓";
+    label.textContent = mode === "light" ? "Light" : mode === "dark" ? "Dark" : "Auto";
+  }
+
+  var saved = null;
+  try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore (privacy mode etc.) */ }
+  applyTheme(saved || "auto");
+
+  btn.addEventListener("click", function () {
+    var current = root.getAttribute("data-theme") || "auto";
+    var next = current === "auto" ? "light" : current === "light" ? "dark" : "auto";
+    applyTheme(next);
+    try { localStorage.setItem(STORAGE_KEY, next); } catch (e) { /* ignore */ }
+  });
+
+  /* ---------- mobile nav toggle ---------- */
+  var navToggle = document.getElementById("navToggle");
+  navToggle.addEventListener("click", function () {
+    var open = document.body.classList.toggle("nav-open");
+    navToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  document.querySelectorAll("#sidebar a").forEach(function (a) {
+    a.addEventListener("click", function () {
+      document.body.classList.remove("nav-open");
+      navToggle.setAttribute("aria-expanded", "false");
+    });
+  });
+
+  /* ---------- copy-to-clipboard on code blocks ---------- */
+  document.querySelectorAll(".copy-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var pre = btn.closest("pre");
+      var codeEl = pre.querySelector("code");
+      var text = codeEl ? codeEl.innerText : pre.innerText;
+      var done = function () {
+        var original = btn.textContent;
+        btn.textContent = "Copied!";
+        btn.classList.add("copied");
+        setTimeout(function () {
+          btn.textContent = original === "Copied!" ? "Copy" : original;
+          btn.classList.remove("copied");
+        }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) { /* ignore */ }
+        document.body.removeChild(ta);
+        done();
+      }
+    });
+  });
+
+  /* ---------- scrollspy: highlight the active sidebar link ---------- */
+  var links = Array.prototype.slice.call(document.querySelectorAll('#sidebar a[href^="#"]'));
+  var targets = links
+    .map(function (a) {
+      var id = a.getAttribute("href").slice(1);
+      var el = document.getElementById(id);
+      return el ? { link: a, el: el } : null;
+    })
+    .filter(Boolean);
+
+  if ("IntersectionObserver" in window && targets.length) {
+    var current = null;
+    var setActive = function (link) {
+      if (current === link) return;
+      links.forEach(function (a) { a.classList.remove("active"); });
+      if (link) link.classList.add("active");
+      current = link;
+    };
+
+    var observer = new IntersectionObserver(function (entries) {
+      var visible = entries
+        .filter(function (e) { return e.isIntersecting; })
+        .sort(function (a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; });
+      if (visible.length) {
+        var match = targets.find(function (t) { return t.el === visible[0].target; });
+        if (match) setActive(match.link);
+      }
+    }, { rootMargin: "-15% 0px -70% 0px", threshold: 0 });
+
+    targets.forEach(function (t) { observer.observe(t.el); });
+  }
+})();
+</script>
+
+</body>
+</html>
