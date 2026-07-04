@@ -11,6 +11,15 @@ bd show <id>            # View issue details
 bd update <id> --claim  # Claim work
 bd close <id>           # Complete work
 bd remember "<text>"    # Remember insights for future 
-bd prime                # Print full summary of command
+bd prime                # Full summary of commands
 ```
+
+## Git authority
+Agents may run `git commit` for beads/task work in this repo, following standard
+commit-message conventions (include the issue ID, e.g.  "Fix auth validation bug
+(bd-abc)").
+
+Agents must NOT run `git push`, `bd dolt push`, or any operation that publishes
+changes to a remote. Pushing is reserved for the human.
+
 
