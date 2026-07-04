@@ -42,3 +42,23 @@ def test_state_option_overrides_default(tmp_path: Path, monkeypatch):
     result = CliRunner().invoke(main, ["-s", str(tmp_path), "scan"])
     assert result.exit_code == 0, result.output
     assert captured["db_path"] == tmp_path / "caca.db"
+
+
+def test_search_end_to_end_through_cli(tmp_path: Path, monkeypatch):
+    import caca.embeddings as embeddings_pkg
+    from caca import db
+
+    monkeypatch.setattr(embeddings_pkg, "get_default_provider", lambda: None)
+    conn = db.connect(tmp_path / "caca.db")
+    source_id = db.get_or_create_source(conn, "claude-code")
+    conn.execute("INSERT INTO sessions (source_id, external_id, title) VALUES (?, 'sess-1', 'S')", (source_id,))
+    (session_id,) = conn.execute("SELECT id FROM sessions").fetchone()
+    conn.execute(
+        "INSERT INTO entries (session_id, source_seq, seq, kind, text) VALUES (?, 0, 0, 'prompt', 'sqlite-vec question')",
+        (session_id,),
+    )
+    conn.commit()
+
+    result = CliRunner().invoke(main, ["-s", str(tmp_path), "search", "sqlite-vec"])
+    assert result.exit_code == 0, result.output
+    assert "sqlite-vec question" in result.output
