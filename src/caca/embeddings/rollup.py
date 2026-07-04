@@ -18,8 +18,12 @@ DEFAULT_MAX_CHUNK_CHARS = 8000
 
 
 def build_session_text(conn: sqlite3.Connection, session_id: int) -> str:
+    # `seq` only disambiguates content blocks *within* one message/record and
+    # resets to 0 for the next one, so it is not a valid whole-session
+    # ordering; `id` (insertion order) is, since entries are always inserted
+    # in chronological order by both scan and import.
     rows = conn.execute(
-        "SELECT kind, text FROM entries WHERE session_id = ? ORDER BY seq", (session_id,)
+        "SELECT kind, text FROM entries WHERE session_id = ? ORDER BY id", (session_id,)
     ).fetchall()
     return "\n\n".join(f"[{row['kind']}] {row['text']}" for row in rows if row["text"])
 
