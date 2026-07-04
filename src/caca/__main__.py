@@ -124,5 +124,14 @@ def status(cctx: CacaContext) -> None:
     run_status(cctx.db_path)
 
 
+@main.command("list", context_settings=CONTEXT_SETTINGS)
+@click.pass_obj
+def list_(cctx: CacaContext) -> None:
+    """List sessions: id, source, entry count, and a brief summary."""
+    from .sessions import run_list
+
+    run_list(cctx.db_path)
+
+
 if __name__ == "__main__":
     main()
