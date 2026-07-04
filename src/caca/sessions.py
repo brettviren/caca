@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,3 +108,71 @@ def run_list(db_path: Path) -> list[SessionListing]:
     listings = list_sessions(conn)
     print(format_listing(listings))
     return listings
+
+
+def get_session_detail(conn: sqlite3.Connection, session_id: int) -> dict | None:
+    """A session's full metadata plus all of its entries, in chronological order."""
+    from .search.common import with_session_context
+
+    session_row = conn.execute(
+        """
+        SELECT sessions.*, sources.name AS source
+        FROM sessions JOIN sources ON sources.id = sessions.source_id
+        WHERE sessions.id = ?
+        """,
+        (session_id,),
+    ).fetchone()
+    if session_row is None:
+        return None
+
+    entry_rows = conn.execute(
+        "SELECT * FROM entries WHERE session_id = ? ORDER BY id", (session_id,)
+    ).fetchall()
+    entries = [with_session_context(conn, row, rank=None) for row in entry_rows]
+
+    return {
+        "id": session_row["id"],
+        "source": session_row["source"],
+        "external_id": session_row["external_id"],
+        "title": session_row["title"],
+        "project_hint": session_row["project_hint"],
+        "created_at": session_row["created_at"],
+        "updated_at": session_row["updated_at"],
+        "entries": entries,
+    }
+
+
+def format_session_detail(detail: dict, output_format: str) -> str:
+    from .search import output as search_output
+
+    if output_format == "json":
+        record = {key: value for key, value in detail.items() if key != "entries"}
+        record["entries"] = json.loads(search_output.format_json(detail["entries"]))
+        return json.dumps(record, indent=2)
+
+    header = "\n".join(
+        [
+            f"Session {detail['id']} ({detail['source']})",
+            f"  external_id: {detail['external_id']}",
+            f"  title:      {detail['title'] or '(none)'}",
+            f"  project:    {detail['project_hint'] or '(none)'}",
+            f"  created_at: {detail['created_at'] or '(unknown)'}",
+            f"  updated_at: {detail['updated_at'] or '(unknown)'}",
+            f"  entries:    {len(detail['entries'])}",
+        ]
+    )
+    return f"{header}\n\n{search_output.format_summary(detail['entries'])}"
+
+
+def run_session(
+    db_path: Path, session_id: int, *, output_format: str = "summary", output_sink: str = "-"
+) -> dict | None:
+    from . import db as db_module
+    from .search import output as search_output
+
+    conn = db_module.connect(db_path)
+    detail = get_session_detail(conn, session_id)
+    if detail is None:
+        return None
+    search_output.write_output(format_session_detail(detail, output_format), output_sink)
+    return detail

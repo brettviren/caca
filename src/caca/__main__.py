@@ -133,5 +133,31 @@ def list_(cctx: CacaContext) -> None:
     run_list(cctx.db_path)
 
 
+@main.command(context_settings=CONTEXT_SETTINGS, no_args_is_help=True)
+@click.argument("session_id", type=int)
+@click.option(
+    "-f",
+    "--format",
+    "output_format",
+    type=click.Choice(["json", "summary"]),
+    default="summary",
+    help="Output format (default: summary).",
+)
+@click.option(
+    "-o",
+    "--output",
+    "output_sink",
+    default="-",
+    help="Output sink: '-' for stdout (default) or a file path.",
+)
+@click.pass_obj
+def session(cctx: CacaContext, session_id: int, output_format: str, output_sink: str) -> None:
+    """Show full detail for one session (id as printed by 'caca list')."""
+    from .sessions import run_session
+
+    if run_session(cctx.db_path, session_id, output_format=output_format, output_sink=output_sink) is None:
+        raise click.ClickException(f"no session with id {session_id}")
+
+
 if __name__ == "__main__":
     main()
