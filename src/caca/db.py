@@ -1,0 +1,79 @@
+"""caca.db: connection management and core schema for caca.db.
+
+Only the normalized core tables (sources, sessions, entries) live here.
+FTS5 indexing and sqlite-vec embedding storage are layered on top by
+caca.fts and caca.vecstore respectively, each versioned independently
+via SCHEMA_VERSION below.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+
+_CORE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS sources (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY,
+    source_id INTEGER NOT NULL REFERENCES sources(id),
+    external_id TEXT NOT NULL,
+    title TEXT,
+    project_hint TEXT,
+    created_at TEXT,
+    updated_at TEXT,
+    raw_locator TEXT,
+    last_ingested_marker TEXT,
+    content_digest TEXT,
+    metadata TEXT,
+    UNIQUE (source_id, external_id)
+);
+
+CREATE TABLE IF NOT EXISTS entries (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    external_uuid TEXT,
+    parent_uuid TEXT,
+    seq INTEGER NOT NULL,
+    role TEXT,
+    kind TEXT NOT NULL CHECK (
+        kind IN ('prompt', 'thinking', 'response', 'tool_use', 'tool_result', 'attachment', 'other')
+    ),
+    timestamp TEXT,
+    text TEXT,
+    metadata TEXT,
+    raw_json TEXT,
+    UNIQUE (session_id, external_uuid, seq)
+);
+
+CREATE INDEX IF NOT EXISTS idx_entries_session_id ON entries(session_id);
+"""
+
+
+def connect(db_path: Path) -> sqlite3.Connection:
+    """Open (creating parent dirs and the db file if needed) a caca.db connection."""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    _init_core_schema(conn)
+    return conn
+
+
+def _init_core_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(_CORE_SCHEMA)
+    (version,) = conn.execute("PRAGMA user_version").fetchone()
+    if version == 0:
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    conn.commit()
+
+
+def get_or_create_source(conn: sqlite3.Connection, name: str) -> int:
+    conn.execute("INSERT OR IGNORE INTO sources (name) VALUES (?)", (name,))
+    (source_id,) = conn.execute("SELECT id FROM sources WHERE name = ?", (name,)).fetchone()
+    return source_id

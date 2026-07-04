@@ -1,2 +1,3 @@
-def main() -> None:
-    print("Hello from caca!")
+from .__main__ import main
+
+__all__ = ["main"]

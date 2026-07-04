@@ -6,5 +6,7 @@ This tool collects a few operations related to the use of a coding agent.
 
 - status :: print formatted summary of agent usage
 - settings :: print agent settings defined in current directory and upward.
-- updatedb :: scan agent sessions for new content and update the database 
+- scan :: scan agent sessions for new content and update the database 
+- import :: import zip files downloaded from claude.ai
+- 
 - search :: search the session database
