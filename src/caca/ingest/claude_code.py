@@ -7,8 +7,8 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import bookmark, db, embeddings
-from ..embeddings import rollup
+from .. import bookmark, db
+from ..embeddings import refresh
 from .model import ParsedEntry, ParsedSession
 
 DEFAULT_PROJECTS_ROOT = Path.home() / ".claude" / "projects"
@@ -316,13 +316,9 @@ def _print_scan_summary(summary: ScanSummary, *, dry_run: bool) -> None:
 
 
 def _refresh_embeddings_for_touched_sessions(conn: sqlite3.Connection, summary: ScanSummary) -> None:
-    provider = embeddings.get_default_provider()
-    if provider is None:
-        if summary.total_new_entries:
-            print("Note: embedding refresh skipped (no embedding provider configured yet; see caca-rhz).")
-        return
     touched_session_ids = {
         result.session_id for result in summary.results if result.new_entry_count and result.session_id is not None
     }
-    for session_id in touched_session_ids:
-        rollup.refresh_session_embedding(conn, session_id, provider)
+    provider = refresh.refresh_touched_sessions(conn, touched_session_ids)
+    if provider is None and summary.total_new_entries:
+        print("Note: embedding refresh skipped (no embedding provider configured yet; see caca-rhz).")

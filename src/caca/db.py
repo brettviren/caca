@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import fts
+from . import fts, vecstore
 
 if TYPE_CHECKING:
     from .ingest.model import ParsedEntry
@@ -77,6 +77,7 @@ def connect(db_path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     _init_core_schema(conn)
     fts.init_fts(conn)
+    vecstore.init_registry(conn)
     return conn
 
 
@@ -133,3 +134,14 @@ def session_texts_ordered(conn: sqlite3.Connection, session_id: int) -> list[str
         row[0]
         for row in conn.execute("SELECT text FROM entries WHERE session_id = ? ORDER BY id", (session_id,))
     ]
+
+
+def get_session(conn: sqlite3.Connection, session_id: int) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+
+
+def entries_for_session(conn: sqlite3.Connection, session_id: int) -> list[sqlite3.Row]:
+    """A session's entries (id, text) in insertion (chronological) order."""
+    return conn.execute(
+        "SELECT id, text FROM entries WHERE session_id = ? ORDER BY id", (session_id,)
+    ).fetchall()

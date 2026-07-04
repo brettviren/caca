@@ -15,12 +15,17 @@ class FakeEmbeddingProvider(EmbeddingProvider):
     embedding pipeline without downloading real model weights.
     """
 
-    def __init__(self, dimension: int = 8):
+    def __init__(self, dimension: int = 8, model_name: str = "fake-hash"):
         self._dimension = dimension
+        self._model_name = model_name
 
     @property
-    def model_id(self) -> str:
-        return f"fake-hash-{self._dimension}"
+    def library(self) -> str:
+        return "fake"
+
+    @property
+    def model_name(self) -> str:
+        return self._model_name
 
     @property
     def dimension(self) -> int:

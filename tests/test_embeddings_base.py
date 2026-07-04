@@ -9,4 +9,5 @@ def test_fake_provider_deterministic_and_shaped():
     assert vectors[0] == vectors[2]
     assert vectors[0] != vectors[1]
     assert provider.dimension == 8
-    assert provider.model_id
+    assert provider.library
+    assert provider.model_name
