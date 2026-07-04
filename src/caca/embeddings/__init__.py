@@ -1,15 +1,27 @@
+from pathlib import Path
+
+import platformdirs
+
 from .base import EmbeddingProvider
+
+_provider: EmbeddingProvider | None = None
 
 
 def get_default_provider() -> EmbeddingProvider | None:
-    """The configured default embedding provider, or None if none is available yet.
+    """The configured default embedding provider.
 
-    Returns None until a concrete local provider is chosen and implemented
-    (decision caca-rhz / task caca-cn1). Callers must treat None as "skip
-    embedding work" rather than an error: ingestion (scan/import) and
-    keyword search are fully usable without it.
+    Currently always the local fastembed provider (decision caca-rhz).
+    Returning None is still supported/handled by callers (ingestion and
+    keyword search work fine without it) in case a future config option
+    disables embedding entirely.
     """
-    return None
+    global _provider
+    if _provider is None:
+        from .fastembed_provider import FastEmbedProvider
+
+        cache_dir = Path(platformdirs.user_cache_dir("caca")) / "fastembed"
+        _provider = FastEmbedProvider(cache_dir=cache_dir)
+    return _provider
 
 
 __all__ = ["EmbeddingProvider", "get_default_provider"]

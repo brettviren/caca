@@ -133,7 +133,24 @@ def test_multiple_models_can_coexist_after_migration(tmp_path: Path):
     assert not vecstore.is_stale(conn, "entry", entry_id, new_model_id, refresh.text_digest("hello"))
 
 
-def test_refresh_touched_sessions_returns_none_without_default_provider(tmp_path: Path):
+def test_refresh_touched_sessions_returns_none_without_default_provider(tmp_path: Path, monkeypatch):
+    import caca.embeddings as embeddings_pkg
+
+    monkeypatch.setattr(embeddings_pkg, "get_default_provider", lambda: None)
     conn = db.connect(tmp_path / "caca.db")
     session_id = _session_with_entries(conn, ["hello"])
     assert refresh.refresh_touched_sessions(conn, {session_id}) is None
+
+
+def test_refresh_touched_sessions_uses_default_provider_when_available(tmp_path: Path, monkeypatch):
+    import caca.embeddings as embeddings_pkg
+
+    provider = FakeEmbeddingProvider(dimension=8)
+    monkeypatch.setattr(embeddings_pkg, "get_default_provider", lambda: provider)
+    conn = db.connect(tmp_path / "caca.db")
+    session_id = _session_with_entries(conn, ["hello"])
+
+    assert refresh.refresh_touched_sessions(conn, {session_id}) is provider
+
+    model_id = vecstore.get_or_create_model(conn, provider.library, provider.model_name, provider.dimension)
+    assert vecstore.get_vectors(conn, "session", model_id, [session_id])

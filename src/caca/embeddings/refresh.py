@@ -18,6 +18,7 @@ from .. import db, vecstore
 from .base import EmbeddingProvider
 
 DEFAULT_MAX_CHUNK_CHARS = 8000
+DEFAULT_BATCH_SIZE = 64
 
 
 def text_digest(text: str) -> str:
@@ -57,23 +58,47 @@ def refresh_entry_embeddings(
     provider: EmbeddingProvider,
     *,
     max_chunk_chars: int = DEFAULT_MAX_CHUNK_CHARS,
+    batch_size: int = DEFAULT_BATCH_SIZE,
 ) -> int:
     """Embed any of a session's entries not yet embedded for this model.
+
+    Texts short enough to need no chunking are embedded in batched
+    provider.embed() calls (bounded to `batch_size` texts each, sorted by
+    length so a sub-batch isn't dragged down by padding to one outlier's
+    length) rather than one call per entry -- with real models (e.g.
+    fastembed) per-call overhead dominates at one-text-at-a-time scale, so
+    batching is what makes embedding a whole session's backlog practical.
 
     Returns the number of entries (re)embedded.
     """
     model_id = vecstore.get_or_create_model(conn, provider.library, provider.model_name, provider.dimension)
-    embedded = 0
-    for row in db.entries_for_session(conn, session_id):
-        if not row["text"]:
-            continue
-        digest = text_digest(row["text"])
-        if not vecstore.is_stale(conn, "entry", row["id"], model_id, digest):
-            continue
-        vector = _embed_text(provider, row["text"], max_chunk_chars=max_chunk_chars)
-        vecstore.upsert_embedding(conn, "entry", row["id"], model_id, provider.dimension, vector, digest)
-        embedded += 1
-    return embedded
+    candidates = [
+        (row["id"], row["text"], text_digest(row["text"]))
+        for row in db.entries_for_session(conn, session_id)
+        if row["text"]
+    ]
+    candidates = [
+        (entry_id, text, digest)
+        for entry_id, text, digest in candidates
+        if vecstore.is_stale(conn, "entry", entry_id, model_id, digest)
+    ]
+    if not candidates:
+        return 0
+
+    batchable = sorted((c for c in candidates if len(c[1]) <= max_chunk_chars), key=lambda c: len(c[1]))
+    chunked = [c for c in candidates if len(c[1]) > max_chunk_chars]
+
+    for start in range(0, len(batchable), batch_size):
+        sub_batch = batchable[start : start + batch_size]
+        vectors = provider.embed([text for _, text, _ in sub_batch])
+        for (entry_id, _, digest), vector in zip(sub_batch, vectors, strict=True):
+            vecstore.upsert_embedding(conn, "entry", entry_id, model_id, provider.dimension, vector, digest)
+
+    for entry_id, text, digest in chunked:
+        vector = _embed_text(provider, text, max_chunk_chars=max_chunk_chars)
+        vecstore.upsert_embedding(conn, "entry", entry_id, model_id, provider.dimension, vector, digest)
+
+    return len(candidates)
 
 
 def refresh_session_rollup_embedding(
