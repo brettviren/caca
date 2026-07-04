@@ -7,7 +7,8 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import bookmark, db
+from .. import bookmark, db, embeddings
+from ..embeddings import rollup
 
 DEFAULT_PROJECTS_ROOT = Path.home() / ".claude" / "projects"
 SOURCE_NAME = "claude-code"
@@ -38,6 +39,7 @@ def read_lines(path: Path) -> list[str]:
 
 @dataclass
 class ParsedEntry:
+    source_seq: int
     external_uuid: str
     parent_uuid: str | None
     seq: int
@@ -111,6 +113,7 @@ def _parse_message_record(record: dict, line_index: int) -> list[ParsedEntry]:
         kind = "prompt" if role == "user" else "response"
         return [
             ParsedEntry(
+                source_seq=line_index,
                 external_uuid=base_uuid,
                 parent_uuid=parent_uuid,
                 seq=0,
@@ -127,6 +130,7 @@ def _parse_message_record(record: dict, line_index: int) -> list[ParsedEntry]:
     for seq, block in enumerate(content or []):
         entries.append(
             ParsedEntry(
+                source_seq=line_index,
                 external_uuid=base_uuid,
                 parent_uuid=parent_uuid,
                 seq=seq,
@@ -177,6 +181,7 @@ def _other_entry(record: dict, line_index: int) -> ParsedEntry:
     rtype = record.get("type") or "unknown"
     uuid = record.get("uuid") or record.get("messageId") or f"line{line_index}"
     return ParsedEntry(
+        source_seq=line_index,
         external_uuid=uuid,
         parent_uuid=record.get("parentUuid"),
         seq=0,
@@ -205,6 +210,7 @@ class SessionScanResult:
     project_slug: str
     is_new_session: bool
     new_entry_count: int
+    session_id: int | None = None
 
 
 @dataclass
@@ -255,13 +261,15 @@ def apply_session(
 
     new_lines = bookmark.new_items(lines, marker_count)
     if not new_lines:
-        return SessionScanResult(discovered.session_uuid, discovered.project_slug, is_new_session, 0)
+        return SessionScanResult(
+            discovered.session_uuid, discovered.project_slug, is_new_session, 0, session_id
+        )
 
     parsed_session, new_entries = parse_lines(new_lines, start_index=marker_count)
 
     if dry_run:
         return SessionScanResult(
-            discovered.session_uuid, discovered.project_slug, is_new_session, len(new_entries)
+            discovered.session_uuid, discovered.project_slug, is_new_session, len(new_entries), session_id
         )
 
     if session_id is None:
@@ -292,11 +300,12 @@ def apply_session(
         conn.execute(
             """
             INSERT INTO entries
-                (session_id, external_uuid, parent_uuid, seq, role, kind, timestamp, text, metadata, raw_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (session_id, source_seq, external_uuid, parent_uuid, seq, role, kind, timestamp, text, metadata, raw_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
+                entry.source_seq,
                 entry.external_uuid,
                 entry.parent_uuid,
                 entry.seq,
@@ -317,7 +326,9 @@ def apply_session(
     bookmark.update_marker(conn, session_id, {"line": len(lines)}, digest)
     conn.commit()
 
-    return SessionScanResult(discovered.session_uuid, discovered.project_slug, is_new_session, len(new_entries))
+    return SessionScanResult(
+        discovered.session_uuid, discovered.project_slug, is_new_session, len(new_entries), session_id
+    )
 
 
 def scan_all(conn: sqlite3.Connection, root: Path | None = None, *, dry_run: bool = False) -> ScanSummary:
@@ -329,3 +340,33 @@ def scan_all(conn: sqlite3.Connection, root: Path | None = None, *, dry_run: boo
         for discovered in discover_sessions(root)
     ]
     return ScanSummary(results=results)
+
+
+def run_scan(db_path: Path, *, dry_run: bool = False, root: Path | None = None) -> ScanSummary:
+    """`caca scan`'s command body: scan, report, and (unless dry-run) refresh embeddings."""
+    conn = db.connect(db_path)
+    summary = scan_all(conn, root, dry_run=dry_run)
+    _print_scan_summary(summary, dry_run=dry_run)
+    if not dry_run:
+        _refresh_embeddings_for_touched_sessions(conn, summary)
+    return summary
+
+
+def _print_scan_summary(summary: ScanSummary, *, dry_run: bool) -> None:
+    verb = "Would ingest" if dry_run else "Ingested"
+    print(f"{verb} {summary.total_new_entries} new entries across {summary.new_session_count} new session(s).")
+    for project, count in sorted(summary.by_project.items()):
+        print(f"  {project}: {count} new entries")
+
+
+def _refresh_embeddings_for_touched_sessions(conn: sqlite3.Connection, summary: ScanSummary) -> None:
+    provider = embeddings.get_default_provider()
+    if provider is None:
+        if summary.total_new_entries:
+            print("Note: embedding refresh skipped (no embedding provider configured yet; see caca-rhz).")
+        return
+    touched_session_ids = {
+        result.session_id for result in summary.results if result.new_entry_count and result.session_id is not None
+    }
+    for session_id in touched_session_ids:
+        rollup.refresh_session_embedding(conn, session_id, provider)

@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS entries (
     id INTEGER PRIMARY KEY,
     session_id INTEGER NOT NULL REFERENCES sessions(id),
+    source_seq INTEGER NOT NULL DEFAULT 0,
     external_uuid TEXT,
     parent_uuid TEXT,
     seq INTEGER NOT NULL,
@@ -50,7 +51,13 @@ CREATE TABLE IF NOT EXISTS entries (
     text TEXT,
     metadata TEXT,
     raw_json TEXT,
-    UNIQUE (session_id, external_uuid, seq)
+    -- external_uuid alone is not a safe uniqueness key: some non-message
+    -- record types (e.g. Claude Code's file-history-snapshot) intentionally
+    -- reuse the uuid of an adjacent message. source_seq (the position of the
+    -- raw source record this entry was derived from -- a jsonl line index
+    -- for Claude Code, a chat_messages index for claude.ai) is always
+    -- unique per session and is what scan/import actually dedup against.
+    UNIQUE (session_id, source_seq, seq)
 );
 
 CREATE INDEX IF NOT EXISTS idx_entries_session_id ON entries(session_id);

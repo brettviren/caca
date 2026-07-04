@@ -29,7 +29,7 @@ def test_import_and_search_require_args():
         assert "Usage:" in result.output
 
 
-def test_state_option_overrides_default(tmp_path: Path):
+def test_state_option_overrides_default(tmp_path: Path, monkeypatch):
     captured = {}
 
     def fake_run_scan(db_path, dry_run):
@@ -38,7 +38,7 @@ def test_state_option_overrides_default(tmp_path: Path):
 
     import caca.ingest.claude_code as cc
 
-    cc.run_scan = fake_run_scan  # monkeypatch-lite, module already imported lazily
+    monkeypatch.setattr(cc, "run_scan", fake_run_scan)
     result = CliRunner().invoke(main, ["-s", str(tmp_path), "scan"])
     assert result.exit_code == 0, result.output
     assert captured["db_path"] == tmp_path / "caca.db"
