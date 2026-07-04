@@ -20,7 +20,8 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import bookmark, db
+from .. import bookmark, db, embeddings
+from ..embeddings import rollup
 from .model import ParsedEntry, ParsedSession
 
 SOURCE_NAME = "claude-ai-web"
@@ -238,3 +239,31 @@ def import_all(
     for zip_path in zip_paths:
         results.extend(import_zip(conn, source_id, zip_path, dry_run=dry_run))
     return ImportSummary(results=results)
+
+
+def run_import(db_path: Path, zip_paths: tuple[Path, ...] | list[Path], *, dry_run: bool = False) -> ImportSummary:
+    """`caca import`'s command body: import, report, and (unless dry-run) refresh embeddings."""
+    conn = db.connect(db_path)
+    summary = import_all(conn, list(zip_paths), dry_run=dry_run)
+    _print_import_summary(summary, dry_run=dry_run)
+    if not dry_run:
+        _refresh_embeddings_for_touched_sessions(conn, summary)
+    return summary
+
+
+def _print_import_summary(summary: ImportSummary, *, dry_run: bool) -> None:
+    verb = "Would import" if dry_run else "Imported"
+    print(f"{verb} {summary.total_new_entries} new entries across {summary.new_session_count} new conversation(s).")
+
+
+def _refresh_embeddings_for_touched_sessions(conn: sqlite3.Connection, summary: ImportSummary) -> None:
+    provider = embeddings.get_default_provider()
+    if provider is None:
+        if summary.total_new_entries:
+            print("Note: embedding refresh skipped (no embedding provider configured yet; see caca-rhz).")
+        return
+    touched_session_ids = {
+        result.session_id for result in summary.results if result.new_entry_count and result.session_id is not None
+    }
+    for session_id in touched_session_ids:
+        rollup.refresh_session_embedding(conn, session_id, provider)
