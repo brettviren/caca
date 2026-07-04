@@ -21,6 +21,7 @@ def with_session_context(conn: sqlite3.Connection, entry_row: sqlite3.Row, rank:
         "role": entry_row["role"],
         "timestamp": entry_row["timestamp"],
         "text": entry_row["text"],
+        "raw_json": entry_row["raw_json"],
         "rank": rank,
         "session_external_id": session["external_id"] if session else None,
         "session_title": session["title"] if session else None,
