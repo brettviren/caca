@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .. import bookmark, db, embeddings
 from ..embeddings import rollup
+from .model import ParsedEntry, ParsedSession
 
 DEFAULT_PROJECTS_ROOT = Path.home() / ".claude" / "projects"
 SOURCE_NAME = "claude-code"
@@ -35,28 +36,6 @@ def discover_sessions(root: Path | None = None) -> list[DiscoveredSession]:
 def read_lines(path: Path) -> list[str]:
     """Raw jsonl lines of a session file, one per record (append-only)."""
     return path.read_text().splitlines()
-
-
-@dataclass
-class ParsedEntry:
-    source_seq: int
-    external_uuid: str
-    parent_uuid: str | None
-    seq: int
-    role: str | None
-    kind: str
-    timestamp: str | None
-    text: str | None
-    metadata: dict = field(default_factory=dict)
-    raw_json: str = ""
-
-
-@dataclass
-class ParsedSession:
-    title: str | None = None
-    project_hint: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
 
 
 def parse_lines(lines: list[str], start_index: int = 0) -> tuple[ParsedSession, list[ParsedEntry]]:
