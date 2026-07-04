@@ -11,6 +11,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from . import fts
+
 SCHEMA_VERSION = 1
 
 _CORE_SCHEMA = """
@@ -62,6 +64,7 @@ def connect(db_path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     _init_core_schema(conn)
+    fts.init_fts(conn)
     return conn
 
 
