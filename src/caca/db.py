@@ -80,3 +80,9 @@ def get_or_create_source(conn: sqlite3.Connection, name: str) -> int:
     conn.execute("INSERT OR IGNORE INTO sources (name) VALUES (?)", (name,))
     (source_id,) = conn.execute("SELECT id FROM sources WHERE name = ?", (name,)).fetchone()
     return source_id
+
+
+def get_source_id(conn: sqlite3.Connection, name: str) -> int | None:
+    """Read-only lookup, for dry-run paths that must never write to the db."""
+    row = conn.execute("SELECT id FROM sources WHERE name = ?", (name,)).fetchone()
+    return row[0] if row else None

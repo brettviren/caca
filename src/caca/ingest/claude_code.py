@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import bookmark, db
+
 DEFAULT_PROJECTS_ROOT = Path.home() / ".claude" / "projects"
+SOURCE_NAME = "claude-code"
 
 
 @dataclass
@@ -193,3 +197,135 @@ def _other_text(record: dict, rtype: str) -> str | None:
     if rtype == "attachment":
         return json.dumps(record.get("attachment"))
     return None
+
+
+@dataclass
+class SessionScanResult:
+    session_uuid: str
+    project_slug: str
+    is_new_session: bool
+    new_entry_count: int
+
+
+@dataclass
+class ScanSummary:
+    results: list[SessionScanResult] = field(default_factory=list)
+
+    @property
+    def new_session_count(self) -> int:
+        return sum(1 for r in self.results if r.is_new_session and r.new_entry_count)
+
+    @property
+    def total_new_entries(self) -> int:
+        return sum(r.new_entry_count for r in self.results)
+
+    @property
+    def by_project(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for r in self.results:
+            if r.new_entry_count:
+                counts[r.project_slug] = counts.get(r.project_slug, 0) + r.new_entry_count
+        return counts
+
+
+def apply_session(
+    conn: sqlite3.Connection,
+    source_id: int | None,
+    discovered: DiscoveredSession,
+    *,
+    dry_run: bool,
+) -> SessionScanResult:
+    """Ingest only the not-yet-seen lines of one session's jsonl file.
+
+    Claude Code session files are append-only, so "already ingested" is
+    simply "the first N lines", tracked via the session's marker.
+    """
+    lines = read_lines(discovered.path)
+    session_row = (
+        bookmark.get_session_row(conn, source_id, discovered.session_uuid)
+        if source_id is not None
+        else None
+    )
+    is_new_session = session_row is None
+    session_id = None
+    marker_count = 0
+    if session_row is not None:
+        session_id = session_row["id"]
+        marker_count = bookmark.get_marker(conn, session_id).get("line", 0)
+
+    new_lines = bookmark.new_items(lines, marker_count)
+    if not new_lines:
+        return SessionScanResult(discovered.session_uuid, discovered.project_slug, is_new_session, 0)
+
+    parsed_session, new_entries = parse_lines(new_lines, start_index=marker_count)
+
+    if dry_run:
+        return SessionScanResult(
+            discovered.session_uuid, discovered.project_slug, is_new_session, len(new_entries)
+        )
+
+    if session_id is None:
+        cursor = conn.execute(
+            """
+            INSERT INTO sessions
+                (source_id, external_id, title, project_hint, created_at, updated_at, raw_locator)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                source_id,
+                discovered.session_uuid,
+                parsed_session.title,
+                parsed_session.project_hint,
+                parsed_session.created_at,
+                parsed_session.updated_at,
+                str(discovered.path),
+            ),
+        )
+        session_id = cursor.lastrowid
+    else:
+        conn.execute(
+            "UPDATE sessions SET title = COALESCE(?, title), updated_at = COALESCE(?, updated_at) WHERE id = ?",
+            (parsed_session.title, parsed_session.updated_at, session_id),
+        )
+
+    for entry in new_entries:
+        conn.execute(
+            """
+            INSERT INTO entries
+                (session_id, external_uuid, parent_uuid, seq, role, kind, timestamp, text, metadata, raw_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                entry.external_uuid,
+                entry.parent_uuid,
+                entry.seq,
+                entry.role,
+                entry.kind,
+                entry.timestamp,
+                entry.text,
+                json.dumps(entry.metadata),
+                entry.raw_json,
+            ),
+        )
+
+    all_texts = [
+        row[0]
+        for row in conn.execute("SELECT text FROM entries WHERE session_id = ? ORDER BY id", (session_id,))
+    ]
+    digest = bookmark.compute_digest(all_texts)
+    bookmark.update_marker(conn, session_id, {"line": len(lines)}, digest)
+    conn.commit()
+
+    return SessionScanResult(discovered.session_uuid, discovered.project_slug, is_new_session, len(new_entries))
+
+
+def scan_all(conn: sqlite3.Connection, root: Path | None = None, *, dry_run: bool = False) -> ScanSummary:
+    source_id = (
+        db.get_source_id(conn, SOURCE_NAME) if dry_run else db.get_or_create_source(conn, SOURCE_NAME)
+    )
+    results = [
+        apply_session(conn, source_id, discovered, dry_run=dry_run)
+        for discovered in discover_sessions(root)
+    ]
+    return ScanSummary(results=results)
