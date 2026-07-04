@@ -1,8 +1,9 @@
 import json
+from pathlib import Path
 
 import pytest
 
-from caca.search.output import format_json, format_results, format_summary
+from caca.search.output import format_json, format_results, format_summary, truncate, write_output
 
 
 def _result(**overrides) -> dict:
@@ -63,3 +64,23 @@ def test_format_results_dispatches_by_format_name():
     assert format_results(results, "summary") == format_summary(results)
     with pytest.raises(ValueError):
         format_results(results, "xml")
+
+
+def test_truncate_keeps_top_n():
+    results = [_result(entry_id=i) for i in range(5)]
+    assert [r["entry_id"] for r in truncate(results, 2)] == [0, 1]
+    assert len(truncate(results, 100)) == 5
+    assert truncate(results, 0) == []
+
+
+def test_write_output_dash_and_none_go_to_stdout(capsys):
+    write_output("hello", "-")
+    write_output("world", None)
+    out = capsys.readouterr().out
+    assert out == "hello\nworld\n"
+
+
+def test_write_output_path_writes_to_file(tmp_path: Path):
+    out_path = tmp_path / "results.txt"
+    write_output("hello", str(out_path))
+    assert out_path.read_text() == "hello\n"

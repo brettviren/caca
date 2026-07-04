@@ -1,8 +1,13 @@
-"""Output formatting for `caca search` results (-f/--format json|summary)."""
+"""Output formatting and sinking for `caca search` results.
+
+Covers -f/--format (json|summary), -c/--count (how many ranked results to
+keep), and -o/--output (where the formatted text goes: stdout or a file).
+"""
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 
 def format_json(results: list[dict]) -> str:
@@ -58,3 +63,16 @@ def format_results(results: list[dict], output_format: str) -> str:
     if output_format == "summary":
         return format_summary(results)
     raise ValueError(f"unknown output format: {output_format}")
+
+
+def truncate(results: list[dict], count: int) -> list[dict]:
+    """Keep only the top `count` (already-ranked) results."""
+    return results[:count]
+
+
+def write_output(text: str, output_sink: str) -> None:
+    """Write formatted text to stdout (sink '-' or None) or to a file path."""
+    if output_sink in (None, "-"):
+        print(text)
+    else:
+        Path(output_sink).write_text(text if text.endswith("\n") else text + "\n")
