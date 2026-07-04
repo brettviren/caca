@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 
 from .. import fts
+from .common import with_session_context
 
 
 def build_fts_query(terms: tuple[str, ...] | list[str]) -> str:
@@ -25,28 +26,4 @@ def search_entries(
     if not terms:
         return []
     rows = fts.search(conn, build_fts_query(terms), limit=limit)
-    return [_with_session_context(conn, row) for row in rows]
-
-
-def _with_session_context(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
-    session = conn.execute(
-        """
-        SELECT sessions.external_id, sessions.title, sessions.project_hint, sources.name AS source
-        FROM sessions JOIN sources ON sources.id = sessions.source_id
-        WHERE sessions.id = ?
-        """,
-        (row["session_id"],),
-    ).fetchone()
-    return {
-        "entry_id": row["id"],
-        "session_id": row["session_id"],
-        "kind": row["kind"],
-        "role": row["role"],
-        "timestamp": row["timestamp"],
-        "text": row["text"],
-        "rank": row["rank"],
-        "session_external_id": session["external_id"] if session else None,
-        "session_title": session["title"] if session else None,
-        "project_hint": session["project_hint"] if session else None,
-        "source": session["source"] if session else None,
-    }
+    return [with_session_context(conn, row, row["rank"]) for row in rows]
